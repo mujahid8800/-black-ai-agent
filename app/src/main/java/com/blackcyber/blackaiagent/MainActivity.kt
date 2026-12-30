@@ -197,7 +197,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             paint.color = 0xFF54F2DF.toInt()
             val angle = Math.toRadians(phase.toDouble())
             canvas.drawCircle(cx + kotlin.math.cos(angle).toFloat() * radius * 1.35f,
-                cy + kotlin.math.sin(angle).toFloat() * radius * 0.48f, dp(4), paint)
+                cy + kotlin.math.sin(angle).toFloat() * radius * 0.48f, dp(4).toFloat(), paint)
             paint.color = 0xFFE8FFFF.toInt()
             paint.textAlign = Paint.Align.CENTER
             paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
