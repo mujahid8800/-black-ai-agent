@@ -82,12 +82,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
         val voiceRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         voiceRow.addView(actionButton("🎙  কথা বলুন") { startListening() }, weight())
-        voiceRow.addView(actionButton("⚙  AI সেটিং") { showAiSettings() }, weight())
+        voiceRow.addView(actionButton("⚙  AI সেটিং (ঐচ্ছিক)") { showAiSettings() }, weight())
         content.addView(voiceRow, match())
 
         content.addView(sectionTitle("TRANSCRIPT"))
         transcript = TextView(this).apply {
-            textSize = 14f
+            setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 14f)
+            includeFontPadding = false
             setTextColor(white)
             setPadding(dp(14), dp(12), dp(14), dp(12))
             setLineSpacing(dp(3).toFloat(), 1f)
@@ -99,7 +100,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             hint = "বাংলায় লিখুন বা মাইক্রোফোন চাপুন..."
             setHintTextColor(muted)
             setTextColor(white)
-            textSize = 15f
+            setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 15f)
             setPadding(dp(14), dp(12), dp(14), dp(12))
             background = rounded(panel, Color.rgb(38, 83, 88))
         }
@@ -118,7 +119,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         )
         tools.forEach { (name, action) -> content.addView(actionButton("◇  $name", action), match()) }
         content.addView(label("Phone actions run only after your request. Android may ask for permission."))
-        content.addView(label("AI answers need your own provider endpoint and API key. The key is kept in app-private storage, not in GitHub."))
+        content.addView(label("সাধারণ কমান্ড API ছাড়াই চলে। উন্নত অনলাইন AI সংযোগ ঐচ্ছিক; নিজের API key দিলে ব্যবহার হবে।"))
         scroll.addView(content)
         page.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         return page
@@ -181,9 +182,17 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun handleMessage(message: String) {
         addMessage("আপনি", message)
-        val lower = message.lowercase(Locale.ROOT)
+        val lower = message.lowercase(Locale.ROOT).trim()
+            .replace(Regex("[\\u200B-\\u200D\\uFEFF]"), "")
+            .replace(Regex("[.!?,。！？]+$"), "").trim()
         when {
-            lower.contains("সময়") || lower.contains("time") -> answer("এখন সময় ${SimpleDateFormat("hh:mm a", Locale.getDefault()).format(Date())}।")
+            lower == "আসসালামু আলাইকুম" || lower == "আসসালামু আলাইকুম ওয়া রহমাতুল্লাহ" ||
+                lower == "assalamu alaikum" || lower == "salam" ->
+                answer("ওয়ালাইকুম আসসালাম! কেমন আছেন? কীভাবে সাহায্য করতে পারি?")
+            lower in listOf("হ্যালো", "হ্যাল", "হাই", "hello", "hi", "hey") ->
+                answer("হ্যালো! আমি BLACK AI AGENT। কীভাবে সাহায্য করতে পারি?")
+            lower.contains("সময়") || lower.contains("time") ->
+                answer("এখন সময় ${SimpleDateFormat("hh:mm a", Locale.getDefault()).format(Date())}।")
             lower.contains("ক্যামেরা") || lower.contains("camera") -> { openCamera(); answer("ক্যামেরা খোলার চেষ্টা করেছি।") }
             lower.contains("সেটিং") || lower.contains("settings") -> { startActivity(Intent(android.provider.Settings.ACTION_SETTINGS)); answer("ফোনের Settings খুলছি।") }
             lower.contains("মনে রাখ") -> {
@@ -191,13 +200,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 answer("আপনার নোটটি এই ফোনে সংরক্ষণ করেছি।")
             }
             lower.contains("মেমোরি") || lower.contains("memory") -> showMemory()
-            lower.contains("হ্যালো") || lower.contains("আসসালামু") || lower.contains("hello") -> answer("ওয়ালাইকুম আসসালাম! কীভাবে সাহায্য করতে পারি?")
+            lower.contains("ধন্যবাদ") || lower.contains("thank") -> answer("আপনাকে স্বাগতম! আর কোনো সাহায্য লাগলে বলুন।")
+            lower.contains("কি করতে পার") || lower.contains("কী করতে পার") || lower == "help" ->
+                answer("আমি সময় বলতে, নোট মনে রাখতে, ক্যামেরা ও ফোনের সেটিংস খুলতে এবং ভয়েসে কথা বলতে পারি। উন্নত অনলাইন AI-এর জন্য ঐচ্ছিক API সংযোগ লাগবে।")
             else -> {
                 val endpoint = prefs.getString("api_endpoint", "") ?: ""
                 val key = prefs.getString("api_key", "") ?: ""
                 val model = prefs.getString("api_model", "") ?: ""
                 if (endpoint.isBlank() || key.isBlank() || model.isBlank()) {
-                    answer("আমি আপনার বার্তা পেয়েছি। পূর্ণ AI উত্তর চালু করতে AI সেটিংসে নিজের API endpoint, model এবং key যোগ করতে হবে।")
+                    answer("আপনার কথাটি বুঝেছি: “$message”। এই কাজের জন্য অনলাইন AI সংযোগ চালু নেই। সাধারণ কমান্ডগুলো API ছাড়াই ব্যবহার করতে পারবেন; উন্নত AI চাইলে AI সেটিংসে নিজের API সংযোগ দিন।")
                 } else askCloudAi(message, endpoint, model, key)
             }
         }
@@ -249,7 +260,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             return EditText(this).apply {
                 hint = hintText
                 setText(value)
-                textSize = 14f
+                setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 14f)
                 if (secret) inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
                 box.addView(this, match())
             }
@@ -259,7 +270,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val key = field("API key (kept on this phone)", prefs.getString("api_key", "") ?: "", true)
         AlertDialog.Builder(this)
             .setTitle("AI Connection")
-            .setMessage("একটি OpenAI-compatible chat-completions endpoint, model এবং আপনার API key দিন। কোনো key GitHub-এ রাখা হবে না।")
+            .setMessage("এটি ঐচ্ছিক। API না দিলেও ভয়েস, সময়, নোট, ক্যামেরা ও ফোন সেটিংসের সাধারণ কমান্ড চলবে। উন্নত অনলাইন AI চালাতে একটি AI provider-এর endpoint, model ও API key প্রয়োজন। কোনো key GitHub-এ রাখা হবে না।")
             .setView(box)
             .setPositiveButton("SAVE") { _, _ ->
                 prefs.edit()
@@ -367,7 +378,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun restoreTranscript() {
         val saved = prefs.getString("transcript", null)
-        if (!saved.isNullOrBlank()) transcript.text = saved
+        if (!saved.isNullOrBlank()) transcript.text = saved.split("\\n\\n").takeLast(12).joinToString("\\n\\n")
     }
 
     private fun speak(text: String) {
