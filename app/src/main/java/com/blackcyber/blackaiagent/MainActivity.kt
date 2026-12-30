@@ -2,10 +2,10 @@ package com.blackcyber.blackaiagent
 
 import android.Manifest
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.graphics.Color
-import android.graphics.Typeface
+import android.graphics.*
 import android.media.projection.MediaProjectionManager
 import android.os.Bundle
 import android.speech.RecognitionListener
@@ -15,21 +15,22 @@ import android.speech.tts.TextToSpeech
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
-import android.widget.Button
-import android.widget.EditText
-import android.widget.LinearLayout
-import android.widget.ScrollView
-import android.widget.TextView
-import android.widget.Toast
+import android.view.animation.Animation
+import android.view.animation.RotateAnimation
+import android.widget.*
+import org.json.JSONArray
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
 class MainActivity : Activity(), TextToSpeech.OnInitListener {
-    private val bg = Color.rgb(6, 13, 18)
-    private val panel = Color.rgb(14, 29, 35)
-    private val cyan = Color.rgb(45, 225, 208)
-    private val white = Color.rgb(238, 247, 247)
+    private val bg = Color.rgb(5, 11, 16)
+    private val panel = Color.rgb(13, 28, 34)
+    private val cyan = Color.rgb(54, 231, 214)
+    private val white = Color.rgb(239, 247, 247)
     private val muted = Color.rgb(151, 177, 181)
     private lateinit var transcript: TextView
     private lateinit var input: EditText
@@ -37,7 +38,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var speech: SpeechRecognizer? = null
     private var tts: TextToSpeech? = null
     private var ttsReady = false
-    private var femaleVoice = true
     private val prefs by lazy { getSharedPreferences("black_agent_memory", MODE_PRIVATE) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -47,14 +47,16 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         tts = TextToSpeech(this, this)
         setContentView(buildScreen())
         restoreTranscript()
-        addMessage("BLACK AI", "আসসালামু আলাইকুম! আমি BLACK AI AGENT-এর প্রাথমিক সহকারী। ভয়েস ইনপুট, কথা শোনানো এবং লোকাল মেমোরি চালু আছে।")
+        if (transcript.text.isEmpty()) {
+            addMessage("BLACK AI", "আসসালামু আলাইকুম! আমি BLACK AI AGENT। ভয়েস, লোকাল মেমোরি এবং ফোনের কিছু অনুমোদিত কাজ করতে পারি।")
+        }
     }
 
     private fun buildScreen(): View {
         val page = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(bg)
-            setPadding(dp(18), dp(20), dp(18), dp(18))
+            setPadding(dp(16), dp(16), dp(16), dp(16))
         }
         val scroll = ScrollView(this).apply { isFillViewport = true }
         val content = LinearLayout(this).apply {
@@ -69,23 +71,18 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             gravity = Gravity.CENTER
         }, match())
         content.addView(label("YOUR PERSONAL ANDROID ASSISTANT"), match())
-        content.addView(TextView(this).apply {
-            text = "◉"
-            textSize = 88f
+        content.addView(OrbView(), LinearLayout.LayoutParams(dp(230), dp(205)).apply {
             gravity = Gravity.CENTER
-            setTextColor(cyan)
-            setPadding(0, dp(12), 0, dp(2))
-        }, match())
-        status = label("●  READY • LOCAL MODE")
+            topMargin = dp(4)
+            bottomMargin = dp(2)
+        })
+        status = label("●  READY • ASSISTANT MODE")
         status.setTextColor(cyan)
         content.addView(status, match())
 
         val voiceRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        voiceRow.addView(actionButton("🎙 কথা বলুন") { startListening() }, weight())
-        voiceRow.addView(actionButton(if (femaleVoice) "♀ Female" else "♂ Male") {
-            femaleVoice = !femaleVoice
-            toast(if (femaleVoice) "Female voice preference selected" else "Male voice preference selected")
-        }, weight())
+        voiceRow.addView(actionButton("🎙  কথা বলুন") { startListening() }, weight())
+        voiceRow.addView(actionButton("⚙  AI সেটিং") { showAiSettings() }, weight())
         content.addView(voiceRow, match())
 
         content.addView(sectionTitle("TRANSCRIPT"))
@@ -95,7 +92,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setPadding(dp(14), dp(12), dp(14), dp(12))
             setLineSpacing(dp(3).toFloat(), 1f)
             background = rounded(panel, Color.rgb(38, 83, 88))
-            minHeight = dp(160)
+            minHeight = dp(150)
         }
         content.addView(transcript, match())
         input = EditText(this).apply {
@@ -112,17 +109,67 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         content.addView(sectionTitle("AGENT TOOLS"))
         val tools = listOf(
             "MEMORY" to { showMemory() },
-            "LIVE CAMERA" to { openCamera() },
-            "SCREEN SHARE" to { requestScreenShare() },
-            "OPEN SETTINGS" to { startActivity(Intent(android.provider.Settings.ACTION_SETTINGS)) },
-            "CLEAR CHAT" to { clearMemory() }
+            "OPEN CAMERA" to { openCamera() },
+            "SCREEN CAPTURE PERMISSION" to { requestScreenShare() },
+            "OPEN ACCESSIBILITY SETTINGS" to { openAccessibilitySettings() },
+            "OPEN PHONE SETTINGS" to { startActivity(Intent(android.provider.Settings.ACTION_SETTINGS)) },
+            "AI CONNECTION SETTINGS" to { showAiSettings() },
+            "CLEAR CHAT & NOTE" to { clearMemory() }
         )
         tools.forEach { (name, action) -> content.addView(actionButton("◇  $name", action), match()) }
-        content.addView(label("Privacy: camera and screen capture start only after your action and Android permission."))
-        content.addView(label("AI cloud connection is not configured yet. This build uses local commands and device speech services."))
+        content.addView(label("Phone actions run only after your request. Android may ask for permission."))
+        content.addView(label("AI answers need your own provider endpoint and API key. The key is kept in app-private storage, not in GitHub."))
         scroll.addView(content)
         page.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         return page
+    }
+
+    private inner class OrbView : View(this@MainActivity) {
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        private var phase = 0f
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            val cx = width / 2f
+            val cy = height / 2f
+            val radius = minOf(width, height) * 0.36f
+            phase = (phase + 1.2f) % 360f
+            paint.style = Paint.Style.FILL
+            paint.shader = RadialGradient(cx, cy, radius * 1.55f,
+                intArrayOf(0x6635F5DC, 0x2235B9FF, Color.TRANSPARENT),
+                floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP)
+            canvas.drawCircle(cx, cy, radius * 1.55f, paint)
+            paint.shader = null
+            paint.style = Paint.Style.STROKE
+            paint.strokeWidth = dp(1).toFloat()
+            paint.color = 0x885CEFE0.toInt()
+            canvas.save()
+            canvas.rotate(phase, cx, cy)
+            canvas.drawOval(cx - radius * 1.25f, cy - radius * 0.58f,
+                cx + radius * 1.25f, cy + radius * 0.58f, paint)
+            canvas.restore()
+            canvas.save()
+            canvas.rotate(-phase * 0.7f, cx, cy)
+            canvas.drawOval(cx - radius * 0.58f, cy - radius * 1.25f,
+                cx + radius * 0.58f, cy + radius * 1.25f, paint)
+            canvas.restore()
+            paint.style = Paint.Style.FILL
+            paint.shader = RadialGradient(cx - radius * 0.28f, cy - radius * 0.32f, radius * 1.55f,
+                intArrayOf(Color.WHITE, 0xFF63E8F1.toInt(), 0xFF176D9A.toInt(), 0xFF071D38.toInt()),
+                floatArrayOf(0f, 0.18f, 0.62f, 1f), Shader.TileMode.CLAMP)
+            canvas.drawCircle(cx, cy, radius, paint)
+            paint.shader = null
+            paint.color = 0xAAE5FFFF.toInt()
+            canvas.drawCircle(cx - radius * 0.32f, cy - radius * 0.38f, radius * 0.12f, paint)
+            paint.style = Paint.Style.STROKE
+            paint.strokeWidth = dp(2).toFloat()
+            paint.color = cyan
+            canvas.drawCircle(cx, cy, radius * 1.08f, paint)
+            paint.style = Paint.Style.FILL
+            paint.color = cyan
+            canvas.drawCircle(cx + kotlin.math.cos(Math.toRadians(phase.toDouble())).toFloat() * radius * 1.25f,
+                cy + kotlin.math.sin(Math.toRadians(phase.toDouble())).toFloat() * radius * 0.58f, dp(4).toFloat(), paint)
+            postInvalidateDelayed(40)
+        }
     }
 
     private fun sendTypedMessage() {
@@ -135,30 +182,96 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun handleMessage(message: String) {
         addMessage("আপনি", message)
         val lower = message.lowercase(Locale.ROOT)
-        val reply = when {
-            lower.contains("সময়") || lower.contains("time") ->
-                "এখন সময় ${SimpleDateFormat("hh:mm a", Locale.getDefault()).format(Date())}।"
-            lower.contains("ক্যামেরা") || lower.contains("camera") -> {
-                openCamera()
-                "ক্যামেরা খোলার অনুরোধ পাঠিয়েছি।"
-            }
-            lower.contains("সেটিং") || lower.contains("settings") -> {
-                startActivity(Intent(android.provider.Settings.ACTION_SETTINGS))
-                "ফোনের Settings খুলছি।"
-            }
+        when {
+            lower.contains("সময়") || lower.contains("time") -> answer("এখন সময় ${SimpleDateFormat("hh:mm a", Locale.getDefault()).format(Date())}।")
+            lower.contains("ক্যামেরা") || lower.contains("camera") -> { openCamera(); answer("ক্যামেরা খোলার চেষ্টা করেছি।") }
+            lower.contains("সেটিং") || lower.contains("settings") -> { startActivity(Intent(android.provider.Settings.ACTION_SETTINGS)); answer("ফোনের Settings খুলছি।") }
             lower.contains("মনে রাখ") -> {
                 prefs.edit().putString("user_note", message).apply()
-                "আপনার কথাটি এই ফোনে লোকালি সংরক্ষণ করেছি।"
+                answer("আপনার নোটটি এই ফোনে সংরক্ষণ করেছি।")
             }
-            lower.contains("মেমোরি") || lower.contains("memory") ->
-                "লোকাল মেমোরি: " + (prefs.getString("user_note", "এখনো কোনো নোট সংরক্ষিত নেই।") ?: "খালি")
-            lower.contains("হ্যালো") || lower.contains("আসসালামু") || lower.contains("hello") ->
-                "ওয়ালাইকুম আসসালাম! কীভাবে সাহায্য করতে পারি?"
-            else ->
-                "আপনার কথা পেয়েছি: “$message”। এই সংস্করণে অফলাইন কমান্ড ও লোকাল মেমোরি কাজ করে। পূর্ণ AI উত্তর পেতে পরবর্তী ধাপে নিরাপদ AI সার্ভিস সংযোগ করতে হবে।"
+            lower.contains("মেমোরি") || lower.contains("memory") -> showMemory()
+            lower.contains("হ্যালো") || lower.contains("আসসালামু") || lower.contains("hello") -> answer("ওয়ালাইকুম আসসালাম! কীভাবে সাহায্য করতে পারি?")
+            else -> {
+                val endpoint = prefs.getString("api_endpoint", "") ?: ""
+                val key = prefs.getString("api_key", "") ?: ""
+                val model = prefs.getString("api_model", "") ?: ""
+                if (endpoint.isBlank() || key.isBlank() || model.isBlank()) {
+                    answer("আমি আপনার বার্তা পেয়েছি। পূর্ণ AI উত্তর চালু করতে AI সেটিংসে নিজের API endpoint, model এবং key যোগ করতে হবে।")
+                } else askCloudAi(message, endpoint, model, key)
+            }
         }
-        addMessage("BLACK AI", reply)
-        speak(reply)
+    }
+
+    private fun askCloudAi(message: String, endpoint: String, model: String, key: String) {
+        status.text = "●  AI THINKING..."
+        Thread {
+            var reply: String
+            try {
+                val url = URL(endpoint)
+                val connection = (url.openConnection() as HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    connectTimeout = 20000
+                    readTimeout = 30000
+                    doOutput = true
+                    setRequestProperty("Authorization", "Bearer $key")
+                    setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                }
+                val payload = JSONObject().apply {
+                    put("model", model)
+                    put("messages", JSONArray().put(JSONObject().put("role", "system").put("content",
+                        "You are BLACK AI AGENT, a helpful and safe Bengali-speaking Android assistant. Answer clearly in Bengali when appropriate. Never claim to have performed a device action unless the app confirms it."))
+                        .put(JSONObject().put("role", "user").put("content", message)))
+                }
+                connection.outputStream.use { it.write(payload.toString().toByteArray(Charsets.UTF_8)) }
+                val stream = if (connection.responseCode in 200..299) connection.inputStream else connection.errorStream
+                val body = stream.bufferedReader().use { it.readText() }
+                if (connection.responseCode !in 200..299) throw Exception("HTTP ${connection.responseCode}: ${body.take(250)}")
+                reply = JSONObject(body).getJSONArray("choices").getJSONObject(0)
+                    .getJSONObject("message").getString("content").trim()
+                connection.disconnect()
+            } catch (e: Exception) {
+                reply = "AI সংযোগে সমস্যা হয়েছে: ${e.message ?: "অজানা সমস্যা"}"
+            }
+            runOnUiThread {
+                status.text = "●  READY"
+                answer(reply)
+            }
+        }.start()
+    }
+
+    private fun showAiSettings() {
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(8), dp(18), 0)
+        }
+        fun field(hintText: String, value: String, secret: Boolean = false): EditText {
+            return EditText(this).apply {
+                hint = hintText
+                setText(value)
+                textSize = 14f
+                if (secret) inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+                box.addView(this, match())
+            }
+        }
+        val endpoint = field("API endpoint (OpenAI-compatible)", prefs.getString("api_endpoint", "") ?: "")
+        val model = field("Model name", prefs.getString("api_model", "") ?: "")
+        val key = field("API key (kept on this phone)", prefs.getString("api_key", "") ?: "", true)
+        AlertDialog.Builder(this)
+            .setTitle("AI Connection")
+            .setMessage("একটি OpenAI-compatible chat-completions endpoint, model এবং আপনার API key দিন। কোনো key GitHub-এ রাখা হবে না।")
+            .setView(box)
+            .setPositiveButton("SAVE") { _, _ ->
+                prefs.edit()
+                    .putString("api_endpoint", endpoint.text.toString().trim())
+                    .putString("api_model", model.text.toString().trim())
+                    .putString("api_key", key.text.toString().trim())
+                    .apply()
+                toast("AI settings এই ফোনে সংরক্ষিত হয়েছে।")
+            }
+            .setNegativeButton("CANCEL", null)
+            .setNeutralButton("CLEAR KEY") { _, _ -> prefs.edit().remove("api_key").apply() }
+            .show()
     }
 
     private fun startListening() {
@@ -178,11 +291,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 override fun onBeginningOfSpeech() { status.text = "●  বলুন..." }
                 override fun onRmsChanged(rmsdB: Float) {}
                 override fun onBufferReceived(buffer: ByteArray?) {}
-                override fun onEndOfSpeech() { status.text = "●  ভাবছি..." }
-                override fun onError(error: Int) {
-                    status.text = "●  READY"
-                    toast("কথা বোঝা যায়নি। আবার চেষ্টা করুন।")
-                }
+                override fun onEndOfSpeech() { status.text = "●  AI THINKING..." }
+                override fun onError(error: Int) { status.text = "●  READY"; toast("কথা বোঝা যায়নি। আবার চেষ্টা করুন।") }
                 override fun onResults(results: Bundle?) {
                     status.text = "●  READY"
                     val spoken = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
@@ -198,10 +308,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
             }
             speech?.startListening(intent)
-        } catch (e: Exception) {
-            status.text = "●  READY"
-            toast("মাইক্রোফোন চালু করা যায়নি: ${e.message}")
-        }
+        } catch (e: Exception) { status.text = "●  READY"; toast("মাইক্রোফোন চালু করা যায়নি: ${e.message}") }
     }
 
     private fun openCamera() {
@@ -216,7 +323,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         try {
             val manager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
             startActivityForResult(manager.createScreenCaptureIntent(), 72)
-        } catch (_: Exception) { toast("স্ক্রিন শেয়ার এই ডিভাইসে চালু করা যায়নি।") }
+        } catch (_: Exception) { toast("স্ক্রিন ক্যাপচার অনুমতি খোলা যায়নি।") }
     }
 
     @Deprecated("Android callback for MediaProjection consent")
@@ -224,21 +331,31 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode == 72) {
             if (resultCode == RESULT_OK && data != null) {
-                toast("স্ক্রিন ক্যাপচারের অনুমতি পাওয়া গেছে। স্ক্রিন বিশ্লেষণ পরবর্তী সংস্করণে যুক্ত হবে।")
-            } else toast("স্ক্রিন শেয়ার বাতিল হয়েছে।")
+                toast("স্ক্রিন ক্যাপচারের অনুমতি দেওয়া হয়েছে। লাইভ স্ক্রিন বিশ্লেষণ এখনো যুক্ত হয়নি।")
+            } else toast("স্ক্রিন ক্যাপচার বাতিল হয়েছে।")
         }
+    }
+
+    private fun openAccessibilitySettings() {
+        startActivity(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS))
+        toast("BLACK AI-কে Accessibility অনুমতি না দিলে সে অন্য অ্যাপের UI নিয়ন্ত্রণ করতে পারবে না।")
     }
 
     private fun showMemory() {
         val note = prefs.getString("user_note", "কোনো নোট সংরক্ষিত নেই।")
         val count = prefs.getInt("message_count", 0)
-        addMessage("MEMORY", "সংরক্ষিত নোট: $note\nএই সেশনে বার্তা: $count")
+        answer("সংরক্ষিত নোট: $note\nএই সেশনে বার্তা: $count")
     }
 
     private fun clearMemory() {
         prefs.edit().remove("user_note").remove("transcript").putInt("message_count", 0).apply()
         transcript.text = ""
-        addMessage("BLACK AI", "চ্যাট ও লোকাল নোট মুছে দেওয়া হয়েছে।")
+        answer("চ্যাট ও লোকাল নোট মুছে দেওয়া হয়েছে।")
+    }
+
+    private fun answer(message: String) {
+        addMessage("BLACK AI", message)
+        speak(message)
     }
 
     private fun addMessage(sender: String, message: String) {
@@ -283,7 +400,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         setTextColor(cyan)
         setPadding(2, dp(18), 2, dp(8))
     }
-
     private fun label(value: String) = TextView(this).apply {
         text = value
         textSize = 11f
@@ -291,7 +407,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         setTextColor(muted)
         setPadding(0, dp(7), 0, dp(7))
     }
-
     private fun actionButton(value: String, action: () -> Unit) = Button(this).apply {
         text = value
         textSize = 13f
@@ -302,11 +417,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         setOnClickListener { action() }
         layoutParams = LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(6) }
     }
-
     private fun rounded(color: Int, stroke: Int) = android.graphics.drawable.GradientDrawable().apply {
-        setColor(color)
-        setStroke(dp(1), stroke)
-        cornerRadius = dp(14).toFloat()
+        setColor(color); setStroke(dp(1), stroke); cornerRadius = dp(14).toFloat()
     }
     private fun match() = LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT)
     private fun weight() = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(5) }
