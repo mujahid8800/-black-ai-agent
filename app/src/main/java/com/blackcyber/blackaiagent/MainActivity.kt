@@ -71,12 +71,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             gravity = Gravity.CENTER
         }, match())
         content.addView(label("YOUR PERSONAL ANDROID ASSISTANT"), match())
-        content.addView(OrbView(), LinearLayout.LayoutParams(dp(230), dp(205)).apply {
+        val orb = OrbView()\n        content.addView(orb, LinearLayout.LayoutParams(dp(230), dp(205)).apply {
             gravity = Gravity.CENTER
             topMargin = dp(4)
             bottomMargin = dp(2)
         })
-        status = label("●  READY • ASSISTANT MODE")
+        orb.playIntro()\n        status = label("●  READY • ASSISTANT MODE")
         status.setTextColor(cyan)
         content.addView(status, match())
 
@@ -128,48 +128,82 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private inner class OrbView : View(this@MainActivity) {
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
         private var phase = 0f
+        init {
+            alpha = 0f
+            scaleX = 0.72f
+            scaleY = 0.72f
+            cameraDistance = dp(900).toFloat()
+        }
+        fun playIntro() {
+            animate().alpha(1f).scaleX(1f).scaleY(1f).rotationY(360f)
+                .setDuration(1500).start()
+        }
         override fun onDraw(canvas: Canvas) {
             super.onDraw(canvas)
             val cx = width / 2f
             val cy = height / 2f
-            val radius = minOf(width, height) * 0.36f
-            phase = (phase + 1.2f) % 360f
+            val radius = minOf(width, height) * 0.355f
+            phase = (phase + 1.0f) % 360f
+
+            // Soft cyan atmospheric glow behind the 3D sphere.
             paint.style = Paint.Style.FILL
-            paint.shader = RadialGradient(cx, cy, radius * 1.55f,
-                intArrayOf(0x6635F5DC, 0x2235B9FF, Color.TRANSPARENT),
-                floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP)
-            canvas.drawCircle(cx, cy, radius * 1.55f, paint)
+            paint.shader = RadialGradient(cx, cy, radius * 1.7f,
+                intArrayOf(0x7735F5DC, 0x3335B9FF, Color.TRANSPARENT),
+                floatArrayOf(0f, 0.58f, 1f), Shader.TileMode.CLAMP)
+            canvas.drawCircle(cx, cy, radius * 1.7f, paint)
             paint.shader = null
-            paint.style = Paint.Style.STROKE
-            paint.strokeWidth = dp(1).toFloat()
-            paint.color = 0x885CEFE0.toInt()
-            canvas.save()
-            canvas.rotate(phase, cx, cy)
-            canvas.drawOval(cx - radius * 1.25f, cy - radius * 0.58f,
-                cx + radius * 1.25f, cy + radius * 0.58f, paint)
-            canvas.restore()
-            canvas.save()
-            canvas.rotate(-phase * 0.7f, cx, cy)
-            canvas.drawOval(cx - radius * 0.58f, cy - radius * 1.25f,
-                cx + radius * 0.58f, cy + radius * 1.25f, paint)
-            canvas.restore()
-            paint.style = Paint.Style.FILL
-            paint.shader = RadialGradient(cx - radius * 0.28f, cy - radius * 0.32f, radius * 1.55f,
-                intArrayOf(Color.WHITE, 0xFF63E8F1.toInt(), 0xFF176D9A.toInt(), 0xFF071D38.toInt()),
-                floatArrayOf(0f, 0.18f, 0.62f, 1f), Shader.TileMode.CLAMP)
+
+            // Deep shaded sphere with a moving specular highlight.
+            paint.shader = RadialGradient(
+                cx - radius * (0.32f + 0.06f * kotlin.math.cos(Math.toRadians(phase.toDouble())).toFloat()),
+                cy - radius * 0.42f, radius * 1.65f,
+                intArrayOf(Color.WHITE, 0xFF5BE7F0.toInt(), 0xFF14759A.toInt(), 0xFF09243E.toInt(), 0xFF030B18.toInt()),
+                floatArrayOf(0f, 0.13f, 0.48f, 0.82f, 1f), Shader.TileMode.CLAMP)
             canvas.drawCircle(cx, cy, radius, paint)
             paint.shader = null
-            paint.color = 0xAAE5FFFF.toInt()
-            canvas.drawCircle(cx - radius * 0.32f, cy - radius * 0.38f, radius * 0.12f, paint)
+
+            // Moving longitude curves create a dimensional rotation effect.
             paint.style = Paint.Style.STROKE
-            paint.strokeWidth = dp(2).toFloat()
-            paint.color = cyan
-            canvas.drawCircle(cx, cy, radius * 1.08f, paint)
+            paint.strokeWidth = dp(1).toFloat()
+            paint.color = 0x665FF8EB
+            val tilt = kotlin.math.cos(Math.toRadians(phase.toDouble())).toFloat()
+            canvas.save()
+            canvas.rotate(-18f, cx, cy)
+            val rx = radius * (0.22f + 0.78f * kotlin.math.abs(tilt))
+            canvas.drawOval(cx - rx, cy - radius, cx + rx, cy + radius, paint)
+            canvas.restore()
+            canvas.save()
+            canvas.rotate(phase * 0.45f, cx, cy)
+            paint.color = 0x557CEBFF
+            canvas.drawOval(cx - radius, cy - radius * 0.38f, cx + radius, cy + radius * 0.38f, paint)
+            canvas.restore()
+
+            // Outer rotating orbital rings.
+            paint.color = 0xAA55EEDF.toInt()
+            paint.strokeWidth = dp(1.4f.toInt()).toFloat()
+            canvas.save()
+            canvas.rotate(phase, cx, cy)
+            canvas.drawOval(cx - radius * 1.35f, cy - radius * 0.48f,
+                cx + radius * 1.35f, cy + radius * 0.48f, paint)
+            canvas.restore()
+            canvas.save()
+            canvas.rotate(-phase * 0.72f + 55f, cx, cy)
+            canvas.drawOval(cx - radius * 0.48f, cy - radius * 1.34f,
+                cx + radius * 0.48f, cy + radius * 1.34f, paint)
+            canvas.restore()
+
+            // Bright moving satellite and central BLACK AI mark.
             paint.style = Paint.Style.FILL
-            paint.color = cyan
-            canvas.drawCircle(cx + kotlin.math.cos(Math.toRadians(phase.toDouble())).toFloat() * radius * 1.25f,
-                cy + kotlin.math.sin(Math.toRadians(phase.toDouble())).toFloat() * radius * 0.58f, dp(4).toFloat(), paint)
-            postInvalidateDelayed(40)
+            paint.color = 0xFF54F2DF.toInt()
+            val angle = Math.toRadians(phase.toDouble())
+            canvas.drawCircle(cx + kotlin.math.cos(angle).toFloat() * radius * 1.35f,
+                cy + kotlin.math.sin(angle).toFloat() * radius * 0.48f, dp(4), paint)
+            paint.color = 0xFFE8FFFF.toInt()
+            paint.textAlign = Paint.Align.CENTER
+            paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            paint.textSize = radius * 0.72f
+            canvas.drawText("B", cx, cy + radius * 0.25f, paint)
+            postInvalidateDelayed(32)
         }
     }
 
@@ -371,14 +405,16 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun addMessage(sender: String, message: String) {
         val line = "$sender: $message"
-        transcript.append((if (transcript.text.isNotEmpty()) "\n\n" else "") + line)
-        prefs.edit().putString("transcript", transcript.text.toString().takeLast(6000))
+        val entries = (transcript.text.toString().split("\n\n") + line)
+            .filter { it.isNotBlank() }.takeLast(12)
+        transcript.text = entries.joinToString("\n\n")
+        prefs.edit().putString("transcript", transcript.text.toString())
             .putInt("message_count", prefs.getInt("message_count", 0) + 1).apply()
     }
 
     private fun restoreTranscript() {
         val saved = prefs.getString("transcript", null)
-        if (!saved.isNullOrBlank()) transcript.text = saved.split("\\n\\n").takeLast(12).joinToString("\\n\\n")
+        if (!saved.isNullOrBlank()) transcript.text = saved.split("\n\n").takeLast(12).joinToString("\n\n")
     }
 
     private fun speak(text: String) {
