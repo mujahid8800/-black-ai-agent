@@ -25,6 +25,14 @@ import java.net.URL
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import java.security.KeyStore
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
+import android.util.Base64
 
 class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private val bg = Color.rgb(5, 11, 16)
@@ -96,10 +104,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         digitalPanel.addView(AvatarView(), LinearLayout.LayoutParams(dp(132), dp(158)))
         val controlColumn = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         controlColumn.addView(sectionTitle("DIGITAL AGENT CORE"))
-        controlColumn.addView(actionButton("◇  MEMORY") { showMemory() })
         controlColumn.addView(actionButton("▣  CHAT") { input.requestFocus() })
-        controlColumn.addView(actionButton("◉  CAMERA") { openCamera() })
-        controlColumn.addView(actionButton("⚙  SETTINGS") { showAiSettings() })
+        controlColumn.addView(actionButton("⚙  AI CONNECTION") { showAiSettings() })
         digitalPanel.addView(controlColumn, LinearLayout.LayoutParams(0, -2, 1f))
         content.addView(digitalPanel, match().apply { topMargin = dp(12) })
 
@@ -130,19 +136,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         content.addView(input, match().apply { topMargin = dp(12) })
         content.addView(actionButton("➤  SEND MESSAGE") { sendTypedMessage() }, match())
 
-        content.addView(sectionTitle("AGENT TOOLS"))
-        val tools = listOf(
-            "MEMORY" to { showMemory() },
-            "OPEN CAMERA" to { openCamera() },
-            "SCREEN CAPTURE PERMISSION" to { requestScreenShare() },
-            "OPEN ACCESSIBILITY SETTINGS" to { openAccessibilitySettings() },
-            "OPEN PHONE SETTINGS" to { startActivity(Intent(android.provider.Settings.ACTION_SETTINGS)) },
-            "AI CONNECTION SETTINGS" to { showAiSettings() },
-            "CLEAR CHAT & NOTE" to { clearMemory() }
-        )
-        tools.forEach { (name, action) -> content.addView(actionButton("◇  $name", action), match()) }
-        content.addView(label("Phone actions run only after your request. Android may ask for permission."))
-        content.addView(label("সাধারণ কমান্ড API ছাড়াই চলে। উন্নত অনলাইন AI সংযোগ ঐচ্ছিক; নিজের API key দিলে ব্যবহার হবে।"))
+        content.addView(label("সাধারণ কমান্ড API ছাড়াই চলে। অনলাইন AI চালাতে AI Connection-এ নিজের API key দিন।"))
         scroll.addView(content)
         page.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         return page
@@ -325,7 +319,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 answer("আমি সময় বলতে, নোট মনে রাখতে, ক্যামেরা ও ফোনের সেটিংস খুলতে এবং ভয়েসে কথা বলতে পারি। উন্নত অনলাইন AI-এর জন্য ঐচ্ছিক API সংযোগ লাগবে।")
             else -> {
                 val endpoint = prefs.getString("api_endpoint", "") ?: ""
-                val key = prefs.getString("api_key", "") ?: ""
+                val key = readApiKey()
                 val model = prefs.getString("api_model", "") ?: ""
                 if (endpoint.isBlank() || key.isBlank() || model.isBlank()) {
                     answer("আপনার কথাটি বুঝেছি: “$message”। এই কাজের জন্য অনলাইন AI সংযোগ চালু নেই। সাধারণ কমান্ডগুলো API ছাড়াই ব্যবহার করতে পারবেন; উন্নত AI চাইলে AI সেটিংসে নিজের API সংযোগ দিন।")
@@ -379,30 +373,123 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         fun field(hintText: String, value: String, secret: Boolean = false): EditText {
             return EditText(this).apply {
                 hint = hintText
+                setSingleLine(true)
                 setText(value)
                 setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 14f)
                 if (secret) inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
                 box.addView(this, match())
             }
         }
-        val endpoint = field("API endpoint (OpenAI-compatible)", prefs.getString("api_endpoint", "") ?: "")
-        val model = field("Model name", prefs.getString("api_model", "") ?: "")
-        val key = field("API key (kept on this phone)", prefs.getString("api_key", "") ?: "", true)
-        AlertDialog.Builder(this)
+        val endpoint = field("API endpoint", prefs.getString("api_endpoint", "https://api.openai.com/v1/chat/completions") ?: "https://api.openai.com/v1/chat/completions")
+        val model = field("Model name (e.g. gpt-4o-mini)", prefs.getString("api_model", "gpt-4o-mini") ?: "gpt-4o-mini")
+        val key = field("Paste your provider API key", readApiKey(), true)
+        val dialog = AlertDialog.Builder(this)
             .setTitle("AI Connection")
-            .setMessage("এটি ঐচ্ছিক। API না দিলেও ভয়েস, সময়, নোট, ক্যামেরা ও ফোন সেটিংসের সাধারণ কমান্ড চলবে। উন্নত অনলাইন AI চালাতে একটি AI provider-এর endpoint, model ও API key প্রয়োজন। কোনো key GitHub-এ রাখা হবে না।")
+            .setMessage("অনলাইন AI চালাতে provider-এর API key প্রয়োজন। এটি ফ্রি API নয়; provider-এর মূল্য/ফ্রি সীমা প্রযোজ্য। OpenAI-compatible Chat Completions endpoint, model ও key দিন। Key এই ফোনে Android Keystore দিয়ে এনক্রিপ্ট করে রাখা হবে; GitHub-এ যাবে না।")
             .setView(box)
-            .setPositiveButton("SAVE") { _, _ ->
-                prefs.edit()
-                    .putString("api_endpoint", endpoint.text.toString().trim())
-                    .putString("api_model", model.text.toString().trim())
-                    .putString("api_key", key.text.toString().trim())
-                    .apply()
-                toast("AI settings এই ফোনে সংরক্ষিত হয়েছে।")
-            }
+            .setPositiveButton("SAVE", null)
             .setNegativeButton("CANCEL", null)
-            .setNeutralButton("CLEAR KEY") { _, _ -> prefs.edit().remove("api_key").apply() }
-            .show()
+            .setNeutralButton("TEST CONNECTION", null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val ep = endpoint.text.toString().trim()
+                val md = model.text.toString().trim()
+                val apiKey = key.text.toString().trim()
+                if (!ep.startsWith("https://") || !ep.endsWith("/chat/completions")) {
+                    endpoint.error = "HTTPS Chat Completions endpoint দিন"
+                    return@setOnClickListener
+                }
+                if (md.isBlank()) { model.error = "Model name দিন"; return@setOnClickListener }
+                if (apiKey.isBlank()) { key.error = "API key দিন"; return@setOnClickListener }
+                try {
+                    writeApiKey(apiKey)
+                    prefs.edit().putString("api_endpoint", ep).putString("api_model", md).apply()
+                    toast("API সেটিংস নিরাপদে সংরক্ষিত হয়েছে।")
+                    dialog.dismiss()
+                } catch (e: Exception) {
+                    toast("Key নিরাপদে সংরক্ষণ করা যায়নি: ${e.message}")
+                }
+            }
+            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
+                testApiConnection(endpoint.text.toString().trim(), model.text.toString().trim(), key.text.toString().trim())
+            }
+        }
+        dialog.show()
+    }
+
+    private fun testApiConnection(endpoint: String, model: String, key: String) {
+        if (!endpoint.startsWith("https://") || !endpoint.endsWith("/chat/completions") || model.isBlank() || key.isBlank()) {
+            toast("সঠিক HTTPS endpoint, model ও API key দিন।")
+            return
+        }
+        status.text = "●  TESTING API..."
+        Thread {
+            var result: String
+            try {
+                val connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    connectTimeout = 15000
+                    readTimeout = 20000
+                    doOutput = true
+                    setRequestProperty("Authorization", "Bearer $key")
+                    setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                }
+                val payload = JSONObject().apply {
+                    put("model", model)
+                    put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", "Reply with exactly: BLACK AI connection successful")))
+                    put("max_tokens", 40)
+                }
+                connection.outputStream.use { it.write(payload.toString().toByteArray(Charsets.UTF_8)) }
+                val code = connection.responseCode
+                val stream = if (code in 200..299) connection.inputStream else connection.errorStream
+                val body = stream.bufferedReader().use { it.readText() }
+                connection.disconnect()
+                if (code in 200..299) {
+                    val answer = JSONObject(body).optJSONArray("choices")?.optJSONObject(0)
+                        ?.optJSONObject("message")?.optString("content").orEmpty()
+                    result = if (answer.isNotBlank()) "সংযোগ সফল! AI উত্তর দিয়েছে: ${answer.take(160)}"
+                        else "HTTP $code: সংযোগ হয়েছে, তবে provider-এর উত্তর পড়া যায়নি।"
+                } else result = "সংযোগ ব্যর্থ (HTTP $code): ${body.take(240)}"
+            } catch (e: Exception) {
+                result = "সংযোগ ব্যর্থ: ${e.message ?: "নেটওয়ার্ক বা endpoint সমস্যা"}"
+            }
+            runOnUiThread { status.text = "●  READY"; AlertDialog.Builder(this).setTitle("API Test Result").setMessage(result).setPositiveButton("OK", null).show() }
+        }.start()
+    }
+
+    private fun apiSecretKey(): SecretKey {
+        val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        val alias = "black_ai_agent_api_key"
+        val existing = store.getKey(alias, null) as? SecretKey
+        if (existing != null) return existing
+        val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
+        generator.init(KeyGenParameterSpec.Builder(alias, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+            .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+            .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+            .setRandomizedEncryptionRequired(true)
+            .build())
+        return generator.generateKey()
+    }
+
+    private fun writeApiKey(value: String) {
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE, apiSecretKey())
+        val encrypted = cipher.doFinal(value.toByteArray(Charsets.UTF_8))
+        prefs.edit()
+            .putString("api_key_cipher", Base64.encodeToString(encrypted, Base64.NO_WRAP))
+            .putString("api_key_iv", Base64.encodeToString(cipher.iv, Base64.NO_WRAP))
+            .remove("api_key").apply()
+    }
+
+    private fun readApiKey(): String {
+        return try {
+            val encrypted = prefs.getString("api_key_cipher", null) ?: return prefs.getString("api_key", "") ?: ""
+            val iv = prefs.getString("api_key_iv", null) ?: return ""
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.DECRYPT_MODE, apiSecretKey(), GCMParameterSpec(128, Base64.decode(iv, Base64.NO_WRAP)))
+            String(cipher.doFinal(Base64.decode(encrypted, Base64.NO_WRAP)), Charsets.UTF_8)
+        } catch (_: Exception) { "" }
     }
 
     private fun startListening() {
