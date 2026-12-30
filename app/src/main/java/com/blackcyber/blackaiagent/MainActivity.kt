@@ -71,12 +71,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             gravity = Gravity.CENTER
         }, match())
         content.addView(label("YOUR PERSONAL ANDROID ASSISTANT"), match())
-        val orb = OrbView()\n        content.addView(orb, LinearLayout.LayoutParams(dp(230), dp(205)).apply {
+        val orb = OrbView()
+        content.addView(orb, LinearLayout.LayoutParams(dp(230), dp(205)).apply {
             gravity = Gravity.CENTER
             topMargin = dp(4)
             bottomMargin = dp(2)
         })
-        orb.playIntro()\n        status = label("●  READY • ASSISTANT MODE")
+        orb.playIntro()
+        status = label("●  READY • ASSISTANT MODE")
         status.setTextColor(cyan)
         content.addView(status, match())
 
