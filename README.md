@@ -1,19 +1,21 @@
 # BLACK AI AGENT
 
-A native Android personal-assistant project.
+Native Android assistant foundation built with Kotlin.
 
-## Project status
-- [x] Initial Android/Kotlin project structure
-- [x] First dark dashboard screen
-- [ ] Bengali speech recognition and text-to-speech
-- [ ] AI chat connection
-- [ ] Local conversation memory
-- [ ] Camera and screen-sharing workflows
-- [ ] Permission-based Android app control
-- [ ] Build and test APK on a physical Android phone
+## Working in this version
+- Bengali speech recognition through the Android speech service (device/network support varies).
+- Text-to-speech using voices installed on the phone (Bengali voice availability varies).
+- Chat transcript saved locally on the device.
+- One local note stored in app-private preferences.
+- Basic local commands for time, camera, settings, and memory.
+- Camera launch through Android's camera app.
+- Android screen-capture consent prompt. Screen analysis is not implemented yet.
 
-## Important
-This is an early foundation, not a finished AI agent. Features will be added and tested individually. Camera, screen capture, microphone, and accessibility-based controls require clear Android permissions and user consent.
+## Not yet implemented
+- A connected generative AI brain. This requires selecting a provider and securely configuring a key or a self-hosted endpoint; never put a private API key in the public repository.
+- Real-time camera understanding and screen understanding.
+- Accessibility-based UI automation. This must be explicitly enabled by the user and will be limited to transparent, user-directed tasks.
+- A real 3D animated avatar.
 
 ## Build
-Open the repository in Android Studio or import it into a compatible Android build environment. Use JDK 17 and Android SDK 35.
+GitHub Actions builds a debug APK with JDK 17 and Gradle 8.11.1. Test on a physical Android device. This is an early development build, not a production-ready agent.
