@@ -82,6 +82,27 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         status.setTextColor(cyan)
         content.addView(status, match())
 
+        val liveRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        liveRow.addView(actionButton("▣  LIVE CAMERA") { openCamera() }, weight())
+        liveRow.addView(actionButton("▤  SHARE SCREEN") { requestScreenShare() }, weight())
+        content.addView(liveRow, match())
+
+        val digitalPanel = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(10), dp(10), dp(10), dp(10))
+            background = rounded(Color.rgb(9, 24, 31), Color.rgb(39, 116, 119))
+        }
+        digitalPanel.addView(AvatarView(), LinearLayout.LayoutParams(dp(132), dp(158)))
+        val controlColumn = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        controlColumn.addView(sectionTitle("DIGITAL AGENT CORE"))
+        controlColumn.addView(actionButton("◇  MEMORY") { showMemory() })
+        controlColumn.addView(actionButton("▣  CHAT") { input.requestFocus() })
+        controlColumn.addView(actionButton("◉  CAMERA") { openCamera() })
+        controlColumn.addView(actionButton("⚙  SETTINGS") { showAiSettings() })
+        digitalPanel.addView(controlColumn, LinearLayout.LayoutParams(0, -2, 1f))
+        content.addView(digitalPanel, match().apply { topMargin = dp(12) })
+
         val voiceRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         voiceRow.addView(actionButton("🎙  কথা বলুন") { startListening() }, weight())
         voiceRow.addView(actionButton("⚙  AI সেটিং (ঐচ্ছিক)") { showAiSettings() }, weight())
@@ -125,6 +146,69 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         scroll.addView(content)
         page.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         return page
+    }
+
+    // Modest, fully clothed holographic assistant avatar.
+    private inner class AvatarView : View(this@MainActivity) {
+        private val p = Paint(Paint.ANTI_ALIAS_FLAG)
+        private var pulse = 0f
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            val cx = width / 2f
+            val cy = height / 2f
+            val unit = minOf(width, height) / 150f
+            pulse = (pulse + 2f) % 360f
+            p.style = Paint.Style.FILL
+            p.shader = RadialGradient(cx, cy, 72f * unit,
+                intArrayOf(0x5535E7D6, 0x2221A8B8, Color.TRANSPARENT),
+                null, Shader.TileMode.CLAMP)
+            canvas.drawCircle(cx, cy, 72f * unit, p)
+            p.shader = null
+            p.color = 0xFF12394A.toInt()
+            canvas.drawRoundRect(cx - 48f*unit, cy + 18f*unit, cx + 48f*unit, cy + 72f*unit, 20f*unit, 20f*unit, p)
+            p.color = 0xFF1A6270.toInt()
+            val suit = Path().apply {
+                moveTo(cx - 28f*unit, cy + 18f*unit)
+                lineTo(cx - 20f*unit, cy + 2f*unit)
+                lineTo(cx + 20f*unit, cy + 2f*unit)
+                lineTo(cx + 28f*unit, cy + 18f*unit)
+                lineTo(cx + 40f*unit, cy + 70f*unit)
+                lineTo(cx - 40f*unit, cy + 70f*unit)
+                close()
+            }
+            canvas.drawPath(suit, p)
+            p.color = 0xFF9AF8EF.toInt()
+            canvas.drawRoundRect(cx - 15f*unit, cy + 2f*unit, cx + 15f*unit, cy + 27f*unit, 7f*unit, 7f*unit, p)
+            p.color = 0xFF4A9EAD.toInt()
+            canvas.drawRoundRect(cx - 12f*unit, cy - 18f*unit, cx + 12f*unit, cy + 16f*unit, 8f*unit, 8f*unit, p)
+            p.shader = LinearGradient(cx - 24f*unit, cy - 52f*unit, cx + 22f*unit, cy + 4f*unit,
+                intArrayOf(0xFFE5FFFF.toInt(), 0xFF75DCE5.toInt(), 0xFF237B91.toInt()),
+                null, Shader.TileMode.CLAMP)
+            canvas.drawOval(cx - 25f*unit, cy - 62f*unit, cx + 25f*unit, cy + 2f*unit, p)
+            p.shader = null
+            p.color = 0xFF092637.toInt()
+            val hair = Path().apply {
+                moveTo(cx - 26f*unit, cy - 30f*unit)
+                quadTo(cx - 32f*unit, cy - 66f*unit, cx + 2f*unit, cy - 67f*unit)
+                quadTo(cx + 31f*unit, cy - 62f*unit, cx + 27f*unit, cy - 28f*unit)
+                quadTo(cx + 15f*unit, cy - 47f*unit, cx - 1f*unit, cy - 47f*unit)
+                quadTo(cx - 15f*unit, cy - 42f*unit, cx - 26f*unit, cy - 30f*unit)
+                close()
+            }
+            canvas.drawPath(hair, p)
+            p.color = 0xFFBDFCF6.toInt()
+            canvas.drawCircle(cx - 9f*unit, cy - 22f*unit, 2.2f*unit, p)
+            canvas.drawCircle(cx + 9f*unit, cy - 22f*unit, 2.2f*unit, p)
+            p.style = Paint.Style.STROKE
+            p.strokeWidth = 1.4f*unit
+            p.color = 0xAA5FF8EB.toInt()
+            canvas.drawRoundRect(cx - 51f*unit, cy - 73f*unit, cx + 51f*unit, cy + 76f*unit, 22f*unit, 22f*unit, p)
+            p.style = Paint.Style.FILL
+            p.color = 0xFF54F2DF.toInt()
+            canvas.drawCircle(cx + kotlin.math.cos(Math.toRadians(pulse.toDouble())).toFloat()*55f*unit,
+                cy + 62f*unit, 2.8f*unit, p)
+            postInvalidateDelayed(55)
+        }
     }
 
     private inner class OrbView : View(this@MainActivity) {
